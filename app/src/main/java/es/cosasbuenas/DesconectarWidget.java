@@ -9,6 +9,9 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.SystemClock;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.util.Log;
 import android.widget.RemoteViews;
 
@@ -106,9 +109,14 @@ public class DesconectarWidget extends AppWidgetProvider {
             int limit = Store.getLimit(context);
             Preservation.saveScreenTimeToFile(context, minutes);
 
-            String line = "📱 " + Fmt.minutes(minutes) + "  🔓 " + today.unlocks + "  💻 " + Fmt.minutes(server.pcMinutes);
+            // Solo el tiempo de móvil lleva el color del objetivo.
+            String mobile = "📱 " + Fmt.minutes(minutes);
+            SpannableString line = new SpannableString(
+                    mobile + "  🔓 " + today.unlocks + "  💻 " + Fmt.minutes(server.pcMinutes));
+            line.setSpan(new ForegroundColorSpan(colorFor(minutes, limit)),
+                    0, mobile.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             views.setTextViewText(R.id.text_screen_on, line);
-            views.setTextColor(R.id.text_screen_on, colorFor(minutes, limit));
+            views.setTextColor(R.id.text_screen_on, 0xFFFFFFFF);
 
             String goal = minutes <= limit
                     ? "Objetivo " + Fmt.minutes(limit) + " · quedan " + Fmt.minutes(limit - minutes)

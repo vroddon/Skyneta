@@ -41,6 +41,19 @@ public class Store {
         p(c).edit().putInt("limit", Math.max(1, minutes)).apply();
     }
 
+    private static final int HISTORY_VERSION = 2; // 2: el launcher ya no cuenta como uso
+
+    /** Si cambió la forma de calcular, descarta el histórico para que se recalcule. */
+    public static void migrate(Context c) {
+        SharedPreferences sp = p(c);
+        if (sp.getInt("history_version", 1) >= HISTORY_VERSION) return;
+        SharedPreferences.Editor e = sp.edit();
+        for (String k : sp.getAll().keySet()) {
+            if (k.startsWith("m_") || k.startsWith("u_")) e.remove(k);
+        }
+        e.putInt("history_version", HISTORY_VERSION).apply();
+    }
+
     // ---- histórico ----
     public static void saveDay(Context c, String key, int minutes, int unlocks) {
         p(c).edit().putInt("m_" + key, minutes).putInt("u_" + key, unlocks).apply();

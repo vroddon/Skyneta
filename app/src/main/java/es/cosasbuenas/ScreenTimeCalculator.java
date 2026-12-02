@@ -120,8 +120,11 @@ public class ScreenTimeCalculator {
         result.unlocks = (Build.VERSION.SDK_INT >= 28 && keyguardHidden > 0) ? keyguardHidden : screenOn;
 
         PackageManager pm = context.getPackageManager();
+        String home = homePackage(pm);
         for (Map.Entry<String, Long> en : total.entrySet()) {
             String pkg = en.getKey();
+            // El launcher (pantalla de inicio) no cuenta como uso, igual que en Bienestar Digital.
+            if (pkg.equals(home)) continue;
             // Solo apps con icono de lanzador: descarta SystemUI, servicios, etc.
             if (pm.getLaunchIntentForPackage(pkg) == null) continue;
             AppUsage u = new AppUsage();
@@ -145,6 +148,7 @@ public class ScreenTimeCalculator {
      * Devuelve las estadísticas de hoy.
      */
     public static DayStats updateHistory(Context context) {
+        Store.migrate(context);
         DayStats today = getTodayStats(context);
         Store.saveDay(context, Store.dayKey(Store.dayStart(0)), today.totalMinutes(), today.unlocks);
         for (int i = 1; i <= 7; i++) {
@@ -159,6 +163,16 @@ public class ScreenTimeCalculator {
             }
         }
         return today;
+    }
+
+    private static String homePackage(PackageManager pm) {
+        try {
+            Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            android.content.pm.ResolveInfo ri = pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);
+            return ri != null && ri.activityInfo != null ? ri.activityInfo.packageName : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static void add(Map<String, Long> map, String key, long value) {
