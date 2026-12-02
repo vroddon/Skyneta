@@ -1,91 +1,140 @@
 package es.cosasbuenas;
 
+import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.os.SystemClock;
+import android.util.Log;
 import android.widget.RemoteViews;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.net.URL;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class DesconectarWidget extends AppWidgetProvider {
-    ExecutorService executor = Executors.newSingleThreadExecutor();
+    static final String ACTION_REFRESH = "es.cosasbuenas.REFRESH";
+    private static final long REFRESH_INTERVAL_MS = AlarmManager.INTERVAL_FIFTEEN_MINUTES;
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+
+    private static final int GREEN = 0xFF7CDB8A;
+    private static final int AMBER = 0xFFFFC107;
+    private static final int RED = 0xFFFF6B6B;
+
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
-        for (int widgetId : appWidgetIds) {
-            RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_hello);
-            System.out.println("This is a debug message");
-            views.setTextViewText(R.id.text_screen_on, "Screen On: 0 min");
-            views.setTextViewText(R.id.text_message, "Message: Hola 👋");
-            setMotto(context, manager, widgetId, views);
+        schedule(context);
+        refresh(context, goAsync());
+    }
 
-            // Inicio del tap
-            Intent intent = new Intent(context, MainActivity.class);
-            PendingIntent pendingIntent = PendingIntent.getActivity(
-                    context, 0, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            views.setOnClickPendingIntent(R.id.widget_container, pendingIntent);
-            // Fin del tap
-
-            manager.updateAppWidget(widgetId, views);
-
-
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (ACTION_REFRESH.equals(intent.getAction())) {
+            refresh(context, goAsync());
+        } else {
+            super.onReceive(context, intent);
         }
     }
-    private void setMotto(Context context, AppWidgetManager manager, int widgetId, RemoteViews views) {
-        executor.execute(() -> {
-            String message = "No message";
 
-            try {
-                URL url = new URL("https://cosasbuenas.es/api/motto");
-                HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-                connection.setRequestMethod("GET");
-                BufferedReader in = new BufferedReader(new InputStreamReader(connection.getInputStream()));
+    @Override
+    public void onEnabled(Context context) {
+        schedule(context);
+    }
 
-                StringBuilder response = new StringBuilder();
-                String line;
-                while ((line = in.readLine()) != null) {
-                    response.append(line);
+    @Override
+    public void onDisabled(Context context) {
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am != null) am.cancel(refreshIntent(context));
+    }
+
+    private static PendingIntent refreshIntent(Context context) {
+        Intent i = new Intent(context, DesconectarWidget.class).setAction(ACTION_REFRESH);
+        return PendingIntent.getBroadcast(context, 1, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    /** Alarma inexacta cada 15 min: updatePeriodMillis por sí solo se queda corto. */
+    private static void schedule(Context context) {
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME,
+                SystemClock.elapsedRealtime() + REFRESH_INTERVAL_MS, REFRESH_INTERVAL_MS, refreshIntent(context));
+    }
+
+    /** Refresca todos los widgets en segundo plano (primero con datos locales, luego con red). */
+    public static void refresh(Context context, final BroadcastReceiver.PendingResult pending) {
+        final Context app = context.getApplicationContext();
+        EXECUTOR.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    render(app, false);
+                    render(app, true);
+                } catch (Exception e) {
+                    Log.e("Skyneta", "Error actualizando el widget", e);
+                } finally {
+                    if (pending != null) pending.finish();
                 }
-                in.close();
-                message = response.toString();
-            } catch (Exception e) {
-                message = "Error al conectar";
             }
-            String message2="00";
-            try {
-                URL url = new URL("https://cosasbuenas.es/api/computertoday");
-                HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-                connection.setRequestMethod("GET");
-                BufferedReader in = new BufferedReader(new InputStreamReader(connection.getInputStream()));
-                StringBuilder response = new StringBuilder();
-                String line;
-                while ((line = in.readLine()) != null) {
-                    response.append(line);
-                }
-                in.close();
-                message2 = response.toString();
-            } catch (Exception e) {
-                message2 = "00";
-            }
-
-            long millis = ScreenTimeCalculator.getScreenTimeToday(context);
-            long minutes = millis / 1000 / 60;
-            String display = "Móvil: " + minutes + " min. PC: " + message2 +" min.";
-            views.setTextViewText(R.id.text_screen_on, display);
-
-            Preservation.saveScreenTimeToFile(context, (int)minutes);
-
-
-            String finalMessage = message;
-            views.setTextViewText(R.id.text_message, "Motto: " + finalMessage);
-            manager.updateAppWidget(widgetId, views);
         });
     }
 
+    private static void render(Context context, boolean network) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        int[] ids = manager.getAppWidgetIds(new ComponentName(context, DesconectarWidget.class));
+        if (ids == null || ids.length == 0) return;
+
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_hello);
+        PendingIntent open = PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        views.setOnClickPendingIntent(R.id.widget_container, open);
+
+        Servidor.Datos server = network ? Servidor.fetchAll(context) : Servidor.cached(context);
+        views.setTextViewText(R.id.text_message, server.motto != null ? server.motto : "");
+
+        if (!ScreenTimeCalculator.hasUsageStatsPermission(context)) {
+            views.setTextViewText(R.id.text_screen_on, "Falta el acceso de uso");
+            views.setTextColor(R.id.text_screen_on, AMBER);
+            views.setTextViewText(R.id.text_goal, "Toca para concederlo");
+            views.setTextViewText(R.id.text_apps, "");
+        } else {
+            ScreenTimeCalculator.DayStats today = ScreenTimeCalculator.updateHistory(context);
+            int minutes = today.totalMinutes();
+            int limit = Store.getLimit(context);
+            Preservation.saveScreenTimeToFile(context, minutes);
+
+            String line = "📱 " + Fmt.minutes(minutes) + "  🔓 " + today.unlocks + "  💻 " + Fmt.minutes(server.pcMinutes);
+            views.setTextViewText(R.id.text_screen_on, line);
+            views.setTextColor(R.id.text_screen_on, colorFor(minutes, limit));
+
+            String goal = minutes <= limit
+                    ? "Objetivo " + Fmt.minutes(limit) + " · quedan " + Fmt.minutes(limit - minutes)
+                    : "Objetivo " + Fmt.minutes(limit) + " · superado en " + Fmt.minutes(minutes - limit);
+            int streak = Store.streak(context);
+            if (streak > 0) goal += " · racha " + streak + (streak == 1 ? " día" : " días");
+            views.setTextViewText(R.id.text_goal, goal);
+
+            views.setTextViewText(R.id.text_apps, topApps(today.apps, 3));
+        }
+
+        for (int id : ids) manager.updateAppWidget(id, views);
+    }
+
+    private static int colorFor(int minutes, int limit) {
+        if (minutes > limit) return RED;
+        if (minutes >= limit * 0.75) return AMBER;
+        return GREEN;
+    }
+
+    private static String topApps(List<ScreenTimeCalculator.AppUsage> apps, int n) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < apps.size() && i < n; i++) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append(apps.get(i).label).append(' ').append(Fmt.millis(apps.get(i).millis));
+        }
+        return sb.toString();
+    }
 }

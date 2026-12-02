@@ -3,32 +3,36 @@ package es.cosasbuenas;
 import android.content.Context;
 import android.os.Environment;
 import android.util.Log;
-import java.util.Date;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.text.SimpleDateFormat;
-import java.util.Locale;
 
+/**
+ * Copia en ficheros de texto (un fichero por día) el tiempo de pantalla, para que otras
+ * herramientas (p. ej. sincronización) puedan leerlo.
+ * Se escribe en /vroddon/data/skyneta si Android lo permite y, siempre, en la carpeta propia
+ * de la app (Android/data/es.cosasbuenas/files/skyneta), que no necesita permisos.
+ */
 public class Preservation {
     public static void saveScreenTimeToFile(Context context, int totalMinutes) {
-        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date());
-        String fileName = today + ".txt";
-        String content = String.valueOf(totalMinutes);
+        String fileName = Store.dayKey(System.currentTimeMillis()) + ".txt";
+        byte[] content = String.valueOf(totalMinutes).getBytes();
 
-        File folder = new File(Environment.getExternalStorageDirectory(), "vroddon/data/skyneta");
-        if (!folder.exists()) {
-            folder.mkdirs(); // create folder if not exists
-        }
+        write(new File(Environment.getExternalStorageDirectory(), "vroddon/data/skyneta"), fileName, content);
+        File own = context.getExternalFilesDir("skyneta");
+        if (own != null) write(own, fileName, content);
+    }
 
-        File outFile = new File(folder, fileName);
-
-        try (FileOutputStream fos = new FileOutputStream(outFile)) {
-            fos.write(content.getBytes());
-            fos.flush();
-            Log.d("ScreenTime", "Saved screen time to file: " + outFile.getAbsolutePath());
-        } catch (IOException e) {
-            Log.e("ScreenTime", "Failed to write file", e);
+    private static void write(File folder, String fileName, byte[] content) {
+        try {
+            if (!folder.exists() && !folder.mkdirs()) return;
+            try (FileOutputStream fos = new FileOutputStream(new File(folder, fileName))) {
+                fos.write(content);
+                fos.flush();
+            }
+        } catch (IOException | SecurityException e) {
+            Log.w("Skyneta", "No se pudo escribir en " + folder + ": " + e.getMessage());
         }
     }
 }

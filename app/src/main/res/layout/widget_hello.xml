@@ -3,25 +3,45 @@
     android:id="@+id/widget_container"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#303030"  
+    android:background="@drawable/widget_bg"
     android:orientation="vertical"
-    android:padding="8dp">
+    android:padding="10dp">
 
     <TextView
         android:id="@+id/text_screen_on"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Tiempo de pantalla: --"
+        android:maxLines="1"
+        android:text="📱 --  🔓 --  💻 --"
         android:textColor="#FFFFFF"
-        android:textSize="16sp"
+        android:textSize="17sp"
         android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/text_goal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:paddingTop="2dp"
+        android:textColor="#CCCCCC"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/text_apps"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxLines="2"
+        android:paddingTop="4dp"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp" />
 
     <TextView
         android:id="@+id/text_message"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Mensaje: "
-        android:textColor="#FFFFFF"
-        android:textSize="14sp"
-        android:paddingTop="4dp" />
+        android:maxLines="2"
+        android:paddingTop="4dp"
+        android:textColor="#AAAAAA"
+        android:textSize="12sp"
+        android:textStyle="italic" />
 </LinearLayout>
